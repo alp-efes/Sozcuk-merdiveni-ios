@@ -57,6 +57,9 @@ Bunları değiştiren PR sahip onayı ister (KURALLAR 8) ve ilgili testi bilerek
   Beşinci (18 Kasım 2026, derleme 13 sertifika sınırına takıldı): `sertifika.yml` bulut derlemelerinin bıraktığı
   geliştirme sertifikalarını listeler/iptal eder; yalnızca adında "Created via API" geçen DEVELOPMENT/IOS_DEVELOPMENT,
   sahibin kendi ve dağıtım sertifikalarına dokunmaz; kuru varsayılan; aynı kurallar.
+  Altıncı (sahip isteği, 30 Kasım 2026, "kaç indirme var"): `rapor.yml` indirme sayılarını okur (Analytics Reports,
+  Sales Reports); `analitik-ac` Apple'da analitik rapor üretimini bir kez açar (sahip onaylı), gerisi yalnızca okur.
+  Depo ve günlükleri herkese açık: yalnızca toplam sayı yazılır; kuru varsayılan; aynı kurallar.
 - **Site dosyaları burada düzenlenmez.** Oyun hatası site deposunda `[oyun]`
   issue'sudur. Uygulamaya özgü fark `araclar/web-esitle.mjs` (+ `araclar/arayuz.mjs`),
   `web/yerel.js`, `web/uygulama.js` ve `web/uygulama.css`'tedir.

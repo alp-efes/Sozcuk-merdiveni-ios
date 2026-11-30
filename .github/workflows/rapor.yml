@@ -1,0 +1,67 @@
+# İndirme raporu (sahip isteği, 30 Kasım 2026). Yalnızca elle ve yalnızca main'den çalışır.
+# analitik-ac bir kez Apple'da analitik rapor üretimini açar (sahip onaylı); analitik ve satis yalnızca okur.
+# Günlükler herkese açıktır: yalnızca toplam sayılar yazılır. Aynı gizli bilgiler testflight ortamındadır.
+name: İndirme raporu
+
+on:
+  workflow_dispatch:
+    inputs:
+      islem:
+        description: "analitik-ac (bir kez), analitik ya da satis"
+        type: choice
+        options:
+          - analitik
+          - satis
+          - analitik-ac
+        required: true
+      satici:
+        description: "satis için Vendor Number (rakam)"
+        default: ""
+      tarih:
+        description: "satis için gün (YYYY-AA-GG; boşsa son gün)"
+        default: ""
+      kuru:
+        description: "Kuru çalıştırma (yalnızca analitik-ac için anlamlı)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency: rapor
+
+jobs:
+  rapor:
+    # Ortam yalnızca main'den çalışmaya izin verir; if: ikinci kilit
+    environment: testflight
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+
+      - name: Rapor
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ISLEM: ${{ inputs.islem }}
+          SATICI: ${{ inputs.satici }}
+          TARIH: ${{ inputs.tarih }}
+          KURU: ${{ inputs.kuru }}
+        run: |
+          set -euo pipefail
+          [[ "$ISLEM" =~ ^(analitik-ac|analitik|satis)$ ]] || { echo "::error::geçersiz işlem"; exit 1; }
+          [[ -z "$SATICI" || "$SATICI" =~ ^[0-9]{6,12}$ ]] || { echo "::error::satıcı numarası rakam olmalı"; exit 1; }
+          [[ -z "$TARIH" || "$TARIH" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || { echo "::error::tarih YYYY-AA-GG olmalı"; exit 1; }
+          arg=(--islem "$ISLEM")
+          [ -n "$SATICI" ] && arg+=(--satici "$SATICI")
+          [ -n "$TARIH" ] && arg+=(--tarih "$TARIH")
+          [ "$KURU" = "true" ] && arg+=(--kuru)
+          node araclar/rapor.mjs "${arg[@]}"
