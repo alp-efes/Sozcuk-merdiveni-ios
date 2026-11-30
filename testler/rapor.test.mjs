@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { test } from "node:test";
-import { indirmeOzeti, rapor, satisOzeti, tablo } from "../araclar/rapor.mjs";
+import { ac, indirmeOzeti, rapor, satisOzeti, tablo } from "../araclar/rapor.mjs";
 
 const TSV_SATIS = "Provider\tSKU\tApple Identifier\tProduct Type Identifier\tUnits\n" +
   "APPLE\tsm\tA1\t1F\t7\nAPPLE\tsm\tA1\t7F\t2\nAPPLE\tsm\tA1\t3F\t1\nAPPLE\tbaska\tZ9\t1F\t50\n";
@@ -74,4 +74,32 @@ test("iş akışı: yalnızca elle, main, testflight ortamı, kuru varsayılan, 
   assert.match(w, /^      kuru:\n(?:        .*\n)*?        default: true$/m);
   const tf = readFileSync(new URL("../.github/workflows/testflight.yml", import.meta.url), "utf8");
   for (const ad of w.match(/secrets\.\w+/g)) assert.ok(tf.includes(ad), `${ad} testflight.yml'de yok`);
+});
+
+test("boş tablo, gzipsiz parça, eksik uygulama sütunu, boş sayı", () => {
+  assert.deepEqual(tablo(""), []);
+  assert.equal(ac(Buffer.from("a\tb\n1\t2\n")), "a\tb\n1\t2\n");
+  assert.equal(ac(gzipSync("x")), "x");
+  assert.throws(() => satisOzeti(tablo("Units\tProduct Type Identifier\n5\t1F\n"), "A1"), /Apple Identifier/);
+  assert.deepEqual(indirmeOzeti(tablo("Date\tDownload Type\tCounts\n2026-11-24\tX\t\n")), { "2026-11-24 · X": 0 });
+});
+
+test("analitik: sayfalar izlenir; durmuş istek açık sayılmaz; https olmayan parça reddedilir", async () => {
+  const json = (j) => ({ ok: true, status: 200, text: async () => JSON.stringify(j) });
+  const yap = ({ durmus = false, adres = "https://s3.example/p" } = {}) => async (url, { method }) => {
+    const yol = url.replace("https://api.appstoreconnect.apple.com", "");
+    if (yol.startsWith("/v1/apps?")) return json({ data: [{ id: "A1" }] });
+    if (yol.startsWith("/v1/apps/A1/analyticsReportRequests")) return json({ data: [{ id: "Q1", attributes: { stoppedDueToInactivity: durmus } }] });
+    if (yol.startsWith("/v1/analyticsReportRequests/Q1/reports")) return json({ data: [{ id: "R1", attributes: { name: "App Downloads Standard" } }] });
+    if (yol.includes("/instances") && !yol.includes("sayfa2")) return json({ data: [{ id: "I1" }], links: { next: "https://api.appstoreconnect.apple.com/v1/analyticsReports/R1/instances?sayfa2" } });
+    if (yol.includes("sayfa2")) return json({ data: [{ id: "I2" }] });
+    if (yol.includes("/segments")) return json({ data: [{ attributes: { url: adres } }] });
+    if (url === adres) return { ok: true, status: 200, arrayBuffer: async () => gzipSync("Date\tDownload Type\tCounts\n2026-11-24\tFirst-time download\t2\n") };
+    if (method === "POST") return json({ data: { id: "Q2" } });
+    throw new Error("beklenmeyen " + url);
+  };
+  const r = await rapor({ fetch: yap(), token: "t", bundleId: "x.y", islem: "analitik", log: () => {} });
+  assert.equal(r["2026-11-24 · First-time download"], 4);   // iki sayfa, iki örnek
+  await assert.rejects(rapor({ fetch: yap({ durmus: true }), token: "t", bundleId: "x.y", islem: "analitik", log: () => {} }), /analitik-ac/);
+  await assert.rejects(rapor({ fetch: yap({ adres: "http://s3.example/p" }), token: "t", bundleId: "x.y", islem: "analitik", log: () => {} }), /https/);
 });

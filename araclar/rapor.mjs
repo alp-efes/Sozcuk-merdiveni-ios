@@ -20,6 +20,7 @@ const API = "https://api.appstoreconnect.apple.com";
 // Sekmeyle ayrılmış tabloyu nesnelere çevirir (başlık satırı + satırlar)
 export function tablo(metin) {
   const [bas, ...satirlar] = metin.replace(/\r/g, "").split("\n").filter(Boolean);
+  if (!bas) return [];
   const ad = bas.split("\t").map((s) => s.trim());
   return satirlar.map((s) => Object.fromEntries(s.split("\t").map((v, i) => [ad[i], v.trim()])));
 }
@@ -27,12 +28,18 @@ export function tablo(metin) {
 // Satış raporu "Product Type Identifier": 1, 1F, 1T, F1 ilk indirme; 7, 7F, 7T, F7 güncelleme; 3, 3F, 3T yeniden indirme
 const TUR = (t) => (/^(1|1F|1T|F1)$/.test(t) ? "ilk indirme" : /^(7|7F|7T|F7)$/.test(t) ? "güncelleme" : /^(3|3F|3T|F3)$/.test(t) ? "yeniden indirme" : `tür ${t}`);
 
+const sayi = (v) => Number(v) || 0;
+// fetch, Content-Encoding: gzip ise dosyayı kendisi açar: gzip imzası (1f 8b) yoksa düz metin
+export const ac = (b) => (b[0] === 0x1f && b[1] === 0x8b ? gunzipSync(b) : b).toString("utf8");
+
 export function satisOzeti(satirlar, appleId) {
   const top = {};
+  // Aynı satıcıdaki başka uygulamalar sayılmasın: uygulama sütunu yoksa durulur
+  if (satirlar.length && !("Apple Identifier" in satirlar[0])) throw new Error("satış raporunda 'Apple Identifier' sütunu yok");
   for (const s of satirlar) {
-    if (appleId && s["Apple Identifier"] && s["Apple Identifier"] !== appleId) continue;
+    if (s["Apple Identifier"] !== appleId) continue;
     const k = TUR(s["Product Type Identifier"] ?? "");
-    top[k] = (top[k] ?? 0) + Number(s.Units ?? 0);
+    top[k] = (top[k] ?? 0) + sayi(s.Units);
   }
   return top;
 }
@@ -42,7 +49,7 @@ export function indirmeOzeti(satirlar) {
   const top = {};
   for (const s of satirlar) {
     const k = `${s.Date ?? "?"} · ${s["Download Type"] ?? "?"}`;
-    top[k] = (top[k] ?? 0) + Number(s.Counts ?? 0);
+    top[k] = (top[k] ?? 0) + sayi(s.Counts);
   }
   return top;
 }
@@ -50,6 +57,16 @@ export function indirmeOzeti(satirlar) {
 export async function rapor({ fetch: f = fetch, token, bundleId, islem, satici, tarih, kuru = true, log = console.log }) {
   if (!["analitik-ac", "analitik", "satis"].includes(islem)) throw new Error("işlem 'analitik-ac', 'analitik' ya da 'satis' olmalı");
   const api = apiIstemci(f, token);
+  // Bütün sayfalar (links.next): sonuç sessizce eksik kalmasın
+  const hepsi = async (yol) => {
+    const sonuc = [];
+    for (let y = yol; y; ) {
+      const j = await api("GET", y);
+      sonuc.push(...j.data);
+      y = j.links?.next ? j.links.next.replace(API, "") : null;
+    }
+    return sonuc;
+  };
   const app = (await api("GET", `/v1/apps?filter[bundleId]=${encodeURIComponent(bundleId)}`)).data[0];
   if (!app) throw new Error(`Uygulama bulunamadı: ${bundleId}`);
 
@@ -60,12 +77,14 @@ export async function rapor({ fetch: f = fetch, token, bundleId, islem, satici, 
     // Yanıt gzip'li TSV'dir; apiIstemci JSON beklediği için doğrudan istenir
     const r = await f(`${API}/v1/salesReports?${q}`, { method: "GET", headers: { authorization: `Bearer ${token}`, accept: "application/a-gzip" } });
     if (!r.ok) throw new Error(`satış raporu → ${r.status}: ${(await r.text()).slice(0, 300)}`);
-    const ozet = satisOzeti(tablo(gunzipSync(Buffer.from(await r.arrayBuffer())).toString("utf8")), app.id);
+    const ozet = satisOzeti(tablo(ac(Buffer.from(await r.arrayBuffer()))), app.id);
     log(`Satış raporu ${tarih ?? "(son gün)"}: ${JSON.stringify(ozet)}`);
     return ozet;
   }
 
-  const istekler = (await api("GET", `/v1/apps/${app.id}/analyticsReportRequests?filter[accessType]=ONGOING`)).data;
+  // Apple kullanılmayan isteği durdurur (stoppedDueToInactivity): durmuş istek açık sayılmaz
+  const istekler = (await hepsi(`/v1/apps/${app.id}/analyticsReportRequests?filter[accessType]=ONGOING`))
+    .filter((i) => !i.attributes?.stoppedDueToInactivity);
   if (islem === "analitik-ac") {
     if (istekler.length) { log(`Zaten açık: ${istekler.map((i) => i.id).join(", ")}`); return; }
     const govde = { data: { type: "analyticsReportRequests", attributes: { accessType: "ONGOING" }, relationships: { app: { data: { type: "apps", id: app.id } } } } };
@@ -80,17 +99,18 @@ export async function rapor({ fetch: f = fetch, token, bundleId, islem, satici, 
   if (!istekler.length) throw new Error("Açık analitik rapor isteği yok; önce 'analitik-ac'.");
   const toplam = {};
   for (const istek of istekler) {
-    const raporlar = (await api("GET", `/v1/analyticsReportRequests/${istek.id}/reports?limit=200`)).data
+    const raporlar = (await hepsi(`/v1/analyticsReportRequests/${istek.id}/reports?limit=200`))
       .filter((r) => /App Downloads/i.test(r.attributes?.name ?? "") && /Standard/i.test(r.attributes?.name ?? ""));
     for (const r of raporlar) {
-      const ornekler = (await api("GET", `/v1/analyticsReports/${r.id}/instances?filter[granularity]=DAILY&limit=200`)).data;
+      const ornekler = await hepsi(`/v1/analyticsReports/${r.id}/instances?filter[granularity]=DAILY&limit=200`);
       log(`${r.attributes.name}: ${ornekler.length} günlük örnek`);
       for (const o of ornekler) {
-        for (const p of (await api("GET", `/v1/analyticsReportInstances/${o.id}/segments`)).data) {
-          // Önceden imzalı adres: yetki başlığı gönderilmez
+        for (const p of await hepsi(`/v1/analyticsReportInstances/${o.id}/segments?limit=200`)) {
+          // Önceden imzalı adres: yetki başlığı gönderilmez; yalnızca https
+          if (!/^https:\/\//.test(p.attributes?.url ?? "")) throw new Error("parça adresi https değil");
           const d = await f(p.attributes.url, { method: "GET" });
           if (!d.ok) throw new Error(`parça indirilemedi → ${d.status}`);
-          for (const [k, v] of Object.entries(indirmeOzeti(tablo(gunzipSync(Buffer.from(await d.arrayBuffer())).toString("utf8")))))
+          for (const [k, v] of Object.entries(indirmeOzeti(tablo(ac(Buffer.from(await d.arrayBuffer()))))))
             toplam[k] = (toplam[k] ?? 0) + v;
         }
       }
