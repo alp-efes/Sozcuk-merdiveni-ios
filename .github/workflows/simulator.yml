@@ -31,6 +31,8 @@ jobs:
     timeout-minutes: 45
     env:
       SITE_DEPOSU: ${{ github.workspace }}/site
+      # TestFlight ile aynı Xcode (sabit)
+      DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

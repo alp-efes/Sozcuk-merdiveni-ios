@@ -25,10 +25,14 @@ jobs:
     # çalışmaya izin verir (SAHIP-ADIMLARI 5). Böylece başka bir dala konan iş
     # akışı anahtarı okuyamaz.
     environment: testflight
+    # İkinci kilit: ortamın dal kuralı okunamadı (güvenlik denetimi); öteki gizli bilgili işlerdeki gibi
+    if: github.ref == 'refs/heads/main'
     runs-on: xcode-27
     timeout-minutes: 45
     env:
       SITE_DEPOSU: ${{ github.workspace }}/site
+      # Xcode sabit: görüntü güncellenince derleme sessizce değişmesin (yoksa iş açıkça durur)
+      DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -113,3 +117,14 @@ jobs:
             -exportOptionsPlist araclar/ExportOptions.plist \
             -exportPath "$RUNNER_TEMP/cikti" \
             "${KIMLIK[@]}"
+
+      # Her bulut derlemesi yeni bir "Created via API" geliştirme sertifikası bırakır; sınır dolunca arşiv durur.
+      # 8'e ulaşınca en yenisi dışındakiler iptal edilir (Apple her iptalde e-posta yollar; seyrek tutulur).
+      # Yalnızca bulut geliştirme sertifikaları; sahibin kendi ve dağıtım sertifikaları korunur (araclar/sertifika.mjs).
+      - name: Eski bulut geliştirme sertifikalarını temizle
+        if: always()
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: node araclar/sertifika.mjs --islem temizle --sinir 8 --birak 1
