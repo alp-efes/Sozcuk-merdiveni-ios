@@ -522,9 +522,12 @@ test("TestFlight iş akışı, arşivden önce yayın denetimini atlanamaz biçi
   // Yalnızca iki izinli if: işin main kilidi (işi, arşiviyle birlikte atlar) ve en sondaki sertifika temizliği
   const izinli = ["    if: github.ref == 'refs/heads/main'", "        if: always()"];
   for (const l of tf.split("\n").filter((l) => /^\s*if:/.test(l))) assert.ok(izinli.includes(l), `izinsiz if: ${l}`);
-  const temizlik = is.indexOf("        if: always()");
-  assert.ok(temizlik > is.indexOf("xcodebuild -exportArchive") && is.slice(temizlik).includes("sertifika.mjs --islem temizle"),
-    "always() yalnızca en sondaki sertifika temizliğinde");
+  // always() tek ve yalnızca son adımda (sertifika temizliği); öteki adımlarda hiçbir biçimde (tırnaklı, akış) if yok
+  assert.equal(tf.split("\n").filter((l) => l === "        if: always()").length, 1, "tek always() olmalı");
+  const son = adimlar[adimlar.length - 1];
+  assert.match(son, /^      - name: Eski bulut geliştirme sertifikalarını temizle\n        if: always\(\)\n/);
+  assert.ok(son.includes("sertifika.mjs --islem temizle") && !son.includes("xcodebuild"));
+  for (const a of adimlar.slice(0, -1).filter((a) => a.startsWith("      - "))) assert.doesNotMatch(a, /["']?\bif["']?\s*:/, `adımda if olmamalı:\n${a}`);
   assert.doesNotMatch(tf, /continue-on-error/, "continue-on-error olmamalı");
   // Sıra: cap sync'ten sonra (paketlenen dosyalara bakar), arşivden önce; aynı işte
   const denetim = is.indexOf("yayin-denetle");
@@ -608,19 +611,19 @@ test("package-lock.json yalnızca izinli paketleri içerir", () => {
   "@capacitor-community/admob", "@capacitor/cli", "@capacitor/core", "@capacitor/haptics",
   "@capacitor/ios", "@capacitor/share", "@ionic/cli-framework-output", "@ionic/utils-array",
   "@ionic/utils-fs", "@ionic/utils-fs/node_modules/fs-extra", "@ionic/utils-object", "@ionic/utils-process",
-  "@ionic/utils-stream", "@ionic/utils-subprocess", "@ionic/utils-terminal", "@isaacs/fs-minipass",
+  "@ionic/utils-stream", "@ionic/utils-subprocess", "@ionic/utils-terminal",
   "@isaacs/nonrecursive-glob-match", "@rdlabo/capacitor-docgen", "@types/fs-extra", "@types/node",
   "@types/slice-ansi", "@xmldom/xmldom", "ansi-regex", "ansi-styles",
   "astral-regex", "at-least-node", "balanced-match", "base64-js",
   "big-integer", "bplist-creator", "bplist-parser", "brace-expansion",
-  "buffer-crc32", "chownr", "color-convert", "color-name",
+  "buffer-crc32", "color-convert", "color-name",
   "colorette", "commander", "cross-spawn", "debug",
   "define-lazy-prop", "elementtree", "emoji-regex", "env-paths",
   "fd-slicer", "fs-extra", "github-slugger", "glob",
   "graceful-fs", "inherits", "ini", "is-docker",
   "is-fullwidth-code-point", "is-wsl", "isexe", "jsonfile",
   "kleur", "lru-cache", "minimatch", "minimist",
-  "minipass", "minizlib", "ms", "native-run",
+  "minipass", "ms", "native-run",
   "open", "package-json-from-dist", "path-key", "path-scurry",
   "pend", "playwright", "playwright-core", "plist",
   "prompts", "prompts/node_modules/kleur", "readable-stream", "rimraf",
@@ -631,7 +634,7 @@ test("package-lock.json yalnızca izinli paketleri içerir", () => {
   "through2", "tree-kill", "tslib", "typescript",
   "undici-types", "universalify", "untildify", "util-deprecate",
   "which", "wrap-ansi", "xcode", "xml2js",
-  "xml2js/node_modules/xmlbuilder", "xmlbuilder", "yallist", "yauzl"
+  "xml2js/node_modules/xmlbuilder", "xmlbuilder", "yauzl"
   ];
   assert.deepEqual(adlar, IZINLI);
 });

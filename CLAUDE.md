@@ -32,7 +32,8 @@ Bunları değiştiren PR sahip onayı ister (KURALLAR 8) ve ilgili testi bilerek
   kullanmadığımız bir bağımlılık getiriyor) ve uygulamanın içindeki `SatinAlma.swift`
   (StoreKit 2, npm paketi yok; **ürün kimliği Swift sabiti**, JS'ten kabul edilmez). Başkası
   sahip onayı ister; sürümler kesin (`^` yok), `package-lock.json` depoda ve testteki açık
-  izin listesiyle (geçişli paketler dahil) birebir, `npm audit` temiz. Swift paketleri
+  izin listesiyle (geçişli paketler dahil) birebir, `npm audit` temiz. `package.json` → `overrides.tar` = `8.0.5` (2 Aralık 2026: tar 7.x'te yüksek önemde açıklar, `@capacitor/cli` 8.6.2–9.0.0
+  `^7` istiyor; CLI yalnızca `tar.extract({file, cwd})` kullanır, şablonlarla denendi). CLI tar 8'e geçince kaldırın. Swift paketleri
   `Package.resolved` ile revision'a kilitlidir ve derlemeler `-onlyUsePackageVersionsFromResolvedFile`
   kullanır; paket sürümü değişirse dosya macOS'ta yeniden üretilip testteki SHA'lar bilerek güncellenir.
 - **Google test reklam kimlikleri yayına girmez.** Kimlikler tek yerde, `gelir.json`'da.

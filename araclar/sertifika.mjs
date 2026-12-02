@@ -45,12 +45,14 @@ export async function sertifika({ fetch: f = fetch, token, islem, kuru = true, s
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const arg = process.argv.slice(2);
-  const deger = (ad) => { const i = arg.indexOf(ad); return i < 0 ? undefined : arg[i + 1]; };
+  // Bayrak var ama değeri yoksa (son argüman ya da ardından başka bayrak) dur: --birak değersiz 0 sayılıp hepsini silmesin
+  const deger = (ad) => { const i = arg.indexOf(ad); if (i < 0) return undefined;
+    const v = arg[i + 1]; if (v === undefined || v.startsWith("--")) { console.error(`${ad} değer ister`); process.exit(1); } return v; };
   const e = process.env, temiz = (s = "") => s.replace(/\s/g, "");
   for (const ad of ["ASC_KEY_ID", "ASC_ISSUER_ID", "ASC_KEY_P8"]) if (!e[ad]) { console.error(`Eksik gizli bilgi: ${ad}`); process.exit(1); }
+  const sayi = (ad) => (deger(ad) === undefined ? 0 : Number(deger(ad)));
+  const secenek = { islem: deger("--islem"), kuru: arg.includes("--kuru"), sinir: sayi("--sinir"), birak: sayi("--birak") };
   try {
-    await sertifika({ token: jwt({ keyId: temiz(e.ASC_KEY_ID), issuerId: temiz(e.ASC_ISSUER_ID), p8: e.ASC_KEY_P8 }),
-      islem: deger("--islem"), kuru: arg.includes("--kuru"),
-      sinir: deger("--sinir") === undefined ? 0 : Number(deger("--sinir")), birak: deger("--birak") === undefined ? 0 : Number(deger("--birak")) });
+    await sertifika({ token: jwt({ keyId: temiz(e.ASC_KEY_ID), issuerId: temiz(e.ASC_ISSUER_ID), p8: e.ASC_KEY_P8 }), ...secenek });
   } catch (err) { console.error(err.message); process.exit(1); }
 }
