@@ -54,3 +54,27 @@ test("iş akışı: yalnızca elle, main, testflight ortamı, kuru varsayılan, 
   const tf = readFileSync(new URL("../.github/workflows/testflight.yml", import.meta.url), "utf8");
   for (const ad of w.match(/secrets\.\w+/g)) assert.ok(tf.includes(ad), `${ad} testflight.yml'de yok`);
 });
+
+test("sınır ve bırak: sınırın altında silmez; en yeni K tanesini bırakır; dağıtıma dokunmaz", async () => {
+  const T = (id, tarih) => ({ id, attributes: { certificateType: "DEVELOPMENT", name: "Apple Development: Created via API", expirationDate: tarih } });
+  const veri = [T("E1", "2027-11-13"), T("E3", "2027-11-30"), T("E2", "2027-11-20"), S("D1", "DISTRIBUTION", "Apple Distribution: Created via API")];
+  const yap = () => { const i = []; return { i, f: async (url, { method }) => { i.push({ method, yol: url.replace("https://api.appstoreconnect.apple.com", "") });
+    return { ok: true, status: 200, text: async () => (method === "DELETE" ? "" : JSON.stringify({ data: veri })) }; } }; };
+  let { i, f } = yap();
+  await sertifika({ fetch: f, token: "t", islem: "temizle", kuru: false, sinir: 8, birak: 1, log: () => {} });
+  assert.deepEqual(silinen(i), []);
+  ({ i, f } = yap());
+  await sertifika({ fetch: f, token: "t", islem: "temizle", kuru: false, sinir: 3, birak: 1, log: () => {} });
+  assert.deepEqual(silinen(i), ["/v1/certificates/E2", "/v1/certificates/E1"]);
+  await assert.rejects(sertifika({ fetch: f, token: "t", islem: "temizle", sinir: -1, log: () => {} }), /tam sayı/);
+});
+
+test("testflight.yml: main kilidi, sabit Xcode, temizlik adımı sınırlı ve en sonda", () => {
+  const tf = readFileSync(new URL("../.github/workflows/testflight.yml", import.meta.url), "utf8");
+  assert.match(tf, /^    if: github\.ref == 'refs\/heads\/main'$/m);
+  assert.match(tf, /^      DEVELOPER_DIR: \/Applications\/Xcode_27\.\d+\.app\/Contents\/Developer$/m);
+  const adim = tf.slice(tf.indexOf("Eski bulut geliştirme sertifikalarını temizle"));
+  assert.ok(adim && tf.indexOf("xcodebuild -exportArchive") < tf.indexOf("Eski bulut geliştirme sertifikalarını temizle"));
+  assert.match(adim, /--islem temizle --sinir \d+ --birak [1-9]/);
+  assert.doesNotMatch(adim, /--kuru/);
+});

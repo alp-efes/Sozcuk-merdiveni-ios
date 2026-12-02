@@ -519,7 +519,12 @@ test("TestFlight iş akışı, arşivden önce yayın denetimini atlanamaz biçi
   assert.match(satirlar[0], /^      - name: /);
   assert.equal(satirlar[1], "        run: node araclar/yayin-denetle.mjs", "run tam bu olmalı (|| true, shell: vb. yok)");
   // Koşul ya da hata yutma hiçbir yerde: ne adımda ne iş düzeyinde ne iş akışı düzeyinde
-  assert.doesNotMatch(tf, /^\s*if:/m, "iş akışında hiçbir if: olmamalı");
+  // Yalnızca iki izinli if: işin main kilidi (işi, arşiviyle birlikte atlar) ve en sondaki sertifika temizliği
+  const izinli = ["    if: github.ref == 'refs/heads/main'", "        if: always()"];
+  for (const l of tf.split("\n").filter((l) => /^\s*if:/.test(l))) assert.ok(izinli.includes(l), `izinsiz if: ${l}`);
+  const temizlik = is.indexOf("        if: always()");
+  assert.ok(temizlik > is.indexOf("xcodebuild -exportArchive") && is.slice(temizlik).includes("sertifika.mjs --islem temizle"),
+    "always() yalnızca en sondaki sertifika temizliğinde");
   assert.doesNotMatch(tf, /continue-on-error/, "continue-on-error olmamalı");
   // Sıra: cap sync'ten sonra (paketlenen dosyalara bakar), arşivden önce; aynı işte
   const denetim = is.indexOf("yayin-denetle");

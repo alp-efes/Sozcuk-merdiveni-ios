@@ -56,7 +56,7 @@ Bunları değiştiren PR sahip onayı ister (KURALLAR 8) ve ilgili testi bilerek
   türüne dokunmaz: sahibin seçimi (AFTER_APPROVAL); gonder sürüme bağlı derlemenin numarasını ister); kuru varsayılan; aynı kurallar.
   Beşinci (18 Kasım 2026, derleme 13 sertifika sınırına takıldı): `sertifika.yml` bulut derlemelerinin bıraktığı
   geliştirme sertifikalarını listeler/iptal eder; yalnızca adında "Created via API" geçen DEVELOPMENT/IOS_DEVELOPMENT,
-  sahibin kendi ve dağıtım sertifikalarına dokunmaz; kuru varsayılan; aynı kurallar.
+  sahibin kendi ve dağıtım sertifikalarına dokunmaz; kuru varsayılan; aynı kurallar. `testflight.yml` de her derlemenin sonunda (`if: always()`) aynı betiği çalıştırır: bulut sertifikası 8'e ulaşınca en yenisi dışındakileri iptal eder (`--sinir 8 --birak 1`; Apple her iptalde e-posta yollar).
   Altıncı (sahip isteği, 30 Kasım 2026, "kaç indirme var"): `rapor.yml` indirme sayılarını okur (Analytics Reports,
   Sales Reports); `analitik-ac` Apple'da analitik rapor üretimini bir kez açar (sahip onaylı), gerisi yalnızca okur.
   Depo ve günlükleri herkese açık: yalnızca toplam sayı yazılır; kuru varsayılan; aynı kurallar.
@@ -261,7 +261,9 @@ bir uygulama sürümü gerektirir. `GUN_BASLANGIC_UTC` için de aynısı geçerl
 **Derleme makinesi `xcode-27` (18 Kasım 2026).** Apple ITMS-90725: Nisan 2027'den itibaren App Store'a yükleme
 iOS 27 SDK (Xcode 27) ister; `macos-*` görüntülerinde Xcode 27 yok, GitHub'ın ayrı `xcode-27` görüntüsünde var
 (ilk çalıştırma: Xcode 27.1, 27A9275). `simulator.yml` ve `testflight.yml` onu kullanır; `macos-26`'ya geri
-çevirmeyin. Xcode alt sürümü görüntünün varsayılanıdır (sabitlenmedi).
+çevirmeyin. Xcode alt sürümü sabittir: iki iş akışında `DEVELOPER_DIR: /Applications/Xcode_27.1.app/…`
+(güvenlik denetimi, 2 Aralık 2026); görüntüden 27.1 kalkarsa iş açıkça durur, yol bilerek güncellenir.
+`testflight.yml`'in işi de öteki gizli bilgili işler gibi `if: github.ref == 'refs/heads/main'` taşır (testli).
 
 **Xcode burada yok.** Bulut oturumları Linux'tur; `npx cap sync ios` çalışır ama
 derleme yalnızca TestFlight iş akışında (macOS) yapılır. Derlemeyi görmeden
